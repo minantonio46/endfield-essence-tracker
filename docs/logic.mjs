@@ -64,6 +64,8 @@ export function sortWeaponRows(rows,sort){
 
 export const quickLevels=Object.freeze([6,6,3]);
 export const quickLimit=10;
+export const quickDefaultRows=3;
+export const quickUnstarted=(options,levels,lockIndex=-1)=>!options.some((value,i)=>i!==lockIndex&&value)&&levels.every(n=>n===1);
 export const noteLimit=150;
 const quickCombo=options=>JSON.stringify(options);
 const validQuickLevels=levels=>Array.isArray(levels)&&levels.length===3&&levels.every((n,j)=>Number.isInteger(n)&&n>=1&&n<=quickLevels[j]);
@@ -77,7 +79,8 @@ const atLeast=(a,b)=>a.every((n,i)=>n>=b[i]);
 export function quickReview(rows,entries,{mask=0,strict=false}={}){
  const byCombo=new Map(rows.map(row=>[quickCombo([row.a,row.b,row.c]),row]));
  const groups=new Map(), issues=[];
- entries.forEach(({options,levels,choice},i)=>{
+ entries.forEach(({options,levels,choice,blank},i)=>{
+  if(blank===true)return;
   const row=byCombo.get(quickCombo(options));
   if(!row||(mask&&!(row.mask&mask))||!validQuickLevels(levels)){
    if(strict)throw new Error((i+1)+'번째 기질의 '+(!row||(mask&&!(row.mask&mask))?'옵션 조합':'레벨')+'을 확인해 주세요.');
@@ -129,6 +132,7 @@ export function quickReview(rows,entries,{mask=0,strict=false}={}){
 }
 export function quickBatch(rows,entries,notes,mask=0){
  if(!Array.isArray(entries)||entries.length<1||entries.length>quickLimit)throw new Error('한 번에 기질 1~'+quickLimit+'개를 등록할 수 있어요.');
+ if(entries.every(entry=>entry.blank===true))throw new Error('등록할 기질을 한 행 이상 입력해 주세요.');
  const effective=rows.map(row=>Object.hasOwn(notes,row.k)?{...row,note:notes[row.k]}:row);
  const {groups}=quickReview(effective,entries,{mask,strict:true});
  const next={...notes}, changes=[], counts={added:0,replaced:0,skipped:0};

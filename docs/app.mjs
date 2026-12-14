@@ -2,7 +2,7 @@ import {defaultGoals,makeGoal,pairGoalKey,readGoals,weaponGrades} from './goals.
 import {rankFarms,farmOptionLists,quickFarmLists} from './farm.mjs';
 import {loadCatalog,reloadCatalog,legacyKeys} from './catalog-state.mjs';
 import {sheetUrl} from './sheets.mjs';
-import {calc,id,maskAreas,owned,starts,target,weaponEssenceCoverage,sortWeaponRows,quickBatch,quickReview,undoQuickBatch,quickLevels,quickLimit,summarizeOptions} from './logic.mjs';
+import {calc,id,maskAreas,owned,starts,target,weaponEssenceCoverage,sortWeaponRows,quickBatch,quickReview,undoQuickBatch,quickLevels,quickLimit,quickDefaultRows,quickUnstarted,summarizeOptions} from './logic.mjs';
 const $=s=>document.querySelector(s),stKey='endfield-essence-tracker:player:v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let storage=null;
@@ -231,7 +231,7 @@ function quickDialog(preset=null){
   if(holder.children.length>=quickLimit)return;
   const row=document.createElement('div');row.className='quick-row quick-grid';row.setAttribute('role','group');
   row.innerHTML='<span class="quick-index" aria-hidden="true"></span>'+quickLevels.map((max,j)=>
-   '<select required data-quick-option aria-label="'+(j+1)+'옵션"></select>'+
+   '<select data-quick-option aria-label="'+(j+1)+'옵션"></select>'+
    '<select data-quick-level aria-label="'+(j+1)+'옵션 레벨">'+options(Array.from({length:max},(_,n)=>n+1),'1',null)+'</select>'
   ).join('')+'<button type="button" class="tiny quick-remove" data-quick-remove title="이 행 빼기">×</button>';
   row.querySelector('[data-quick-remove]').onclick=()=>{choices.delete(row);row.remove();sync();renderReview();alert.textContent='';addButton.focus()};
@@ -278,7 +278,7 @@ function quickDialog(preset=null){
   const levels=[...row.querySelectorAll('[data-quick-level]')].map(x=>Number(x.value));
   const signature=JSON.stringify([options,levels]), saved=choices.get(row);
   if(saved&&saved.signature!==signature)choices.delete(row);
-  return {options,levels,signature,choice:saved?.signature===signature?saved.choice:undefined};
+  return {options,levels,blank:quickUnstarted(options,levels,(lock?.slot??0)-1),signature,choice:saved?.signature===signature?saved.choice:undefined};
  });
  function renderReview(focusIndex){
   const {groups,issues}=quickReview(res.rows,getEntries());
@@ -370,7 +370,8 @@ function quickDialog(preset=null){
    if(readQuickDraft()&&!saveDraft())alert.textContent=result+' · 이전 임시저장 기록을 갱신하지 못했어요.';
   }catch(error){alert.textContent=error.message}
  };
- if(draft)for(const entry of draft.entries)add(false,entry);else add();
+ if(draft)for(const entry of draft.entries)add(false,entry);
+ else for(let i=0;i<quickDefaultRows;i++)add();
  applyFilters();
  if(draft)alert.textContent='임시저장한 입력을 불러왔어요.';
  d.showModal();
