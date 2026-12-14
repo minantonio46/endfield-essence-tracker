@@ -1,0 +1,6 @@
+*.json
+*.zip
+*.tgz
+*.log
+.env*
+node_modules/
