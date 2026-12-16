@@ -25,6 +25,10 @@ export function calc(data){
  }
  for(const r of rows){
   r.pool=pools.get(r.detail?.pairKey);
+  const exactExtra=Math.max(0,owned(r.note)-r.goal);
+  r.excess=r.pool?0:exactExtra;
+  r.sharedExcess=r.pool&&exactExtra?Math.max(0,r.pool.surplus-r.pool.goal):0;
+  if(r.pool&&exactExtra)r.status=r.sharedExcess?'O(공통후보)':'O(공통)';
   r.deficit=Math.max(0,r.goal-owned(r.note))+(r.pool?Math.max(0,r.pool.goal-r.pool.surplus):0);
  }
  const desired=rows.filter(r=>r.goal>0),shared=[...pools.values()];
@@ -33,6 +37,10 @@ export function calc(data){
   goalFilled:desired.reduce((s,r)=>s+Math.min(r.goal,owned(r.note)),0)+shared.reduce((s,p)=>s+Math.min(p.goal,p.surplus),0),
   goalRows:desired.length+shared.length,num:rows.reduce((s,r)=>s+owned(r.note),0),
   done:desired.filter(r=>r.status.startsWith('O')).length+shared.filter(p=>p.surplus>=p.goal).length};
+}
+
+export function matchesEssenceStatus(x,filter){
+ return !filter||{done:x.status.startsWith('O'),exact:x.status==='O',extra:x.excess>0||x.sharedExcess>0,undone:x.deficit>0,none:x.status==='none',owned:!!x.note,blank:!x.note}[filter];
 }
 
 export function weaponEssenceCoverage(rows){

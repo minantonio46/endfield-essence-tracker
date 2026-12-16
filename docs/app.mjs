@@ -2,7 +2,7 @@ import {defaultGoals,makeGoal,pairGoalKey,readGoals,weaponGrades} from './goals.
 import {rankFarms,farmOptionLists,quickFarmLists} from './farm.mjs';
 import {loadCatalog,reloadCatalog,legacyKeys} from './catalog-state.mjs';
 import {sheetUrl} from './sheets.mjs';
-import {calc,id,maskAreas,owned,starts,target,weaponEssenceCoverage,sortWeaponRows,quickBatch,quickReview,undoQuickBatch,quickLevels,quickLimit,quickDefaultRows,quickUnstarted,summarizeOptions} from './logic.mjs';
+import {calc,id,maskAreas,owned,starts,target,weaponEssenceCoverage,sortWeaponRows,quickBatch,quickReview,undoQuickBatch,quickLevels,quickLimit,quickDefaultRows,quickUnstarted,summarizeOptions,matchesEssenceStatus} from './logic.mjs';
 const $=s=>document.querySelector(s),stKey='endfield-essence-tracker:player:v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let storage=null;
@@ -116,8 +116,8 @@ const zoneAt=i=>base.areaZones[i]||'';
 const zoneList=()=>[...new Set(areaList.map((_,i)=>zoneAt(i)).filter(Boolean))];
 const hasArea=mask=>(filter.area===''||Boolean(mask & 2**Number(filter.area)))&&(!filter.zone||areaList.some((_,i)=>zoneAt(i)===filter.zone&&Boolean(mask & 2**i)));
 const match=(val,token)=>!token||token.split('|').includes(val);
-const statusHTML=(status)=>'<span class="status '+({O:'good',X:'miss','O(초과)':'extra',none:'ghost'}[status])+'">'+({O:'완료',X:'미완료','O(초과)':'초과',none:'목표 없음'}[status])+'</span>';
-const goalCell=x=>statusHTML(x.status)+' <button type="button" class="goal-number" data-goal="'+esc(x.k)+'" aria-label="'+esc([x.a,x.b,x.c].join(' · '))+' 목표 상세">'+owned(x.note)+' / '+x.goal+'</button>'+(x.pool?'<div class="mini">공통 '+Math.min(x.pool.surplus,x.pool.goal)+' / '+x.pool.goal+'</div>':'');
+const statusHTML=(status)=>'<span class="status '+({O:'good',X:'miss','O(초과)':'extra','O(공통)':'good','O(공통후보)':'good',none:'ghost'}[status])+'">'+({O:'완료',X:'미완료','O(초과)':'초과','O(공통)':'공통에 사용','O(공통후보)':'공통 후보',none:'목표 없음'}[status])+'</span>';
+const goalCell=x=>statusHTML(x.status)+' <button type="button" class="goal-number" data-goal="'+esc(x.k)+'" aria-label="'+esc([x.a,x.b,x.c].join(' · '))+' 목표 상세">'+owned(x.note)+' / '+x.goal+'</button>'+(x.pool?'<div class="mini">공통 '+Math.min(x.pool.surplus,x.pool.goal)+' / '+x.pool.goal+'</div>':'')+(x.sharedExcess?'<div class="mini">공통 묶음 초과 '+x.sharedExcess+'개</div>':x.excess?'<div class="mini">초과 '+x.excess+'개</div>':'');
 const goalSummary=()=> '도감 기본 '+patch.goals.base+'개 · 실보유 반영 '+(patch.goals.actual?'켜짐':'꺼짐');
 const goalButton=()=>'<button type="button" data-act="goal-settings">기질 목표 설정</button>';
 const goalBar=()=>'<div class="goal-bar"><span>'+goalSummary()+'</span>'+goalButton()+'</div>';
@@ -286,13 +286,13 @@ function quickDialog(preset=null){
   review.innerHTML=groups.length?'<h3>목표와 보유 비교</h3><p class="mini">같은 옵션 조합의 입력을 합산해요. 선택은 등록을 눌렀을 때 사이트 기록에만 반영돼요. 게임 속 기질은 직접 정리해야 해요.</p>'+groups.map(g=>{
    const {row,have,after,bag,incoming,pool}=g, t=row.detail;
    const unknown=have-bag.length;
-   const excess=Math.min(g.excess,pool?Math.max(0,pool.all-pool.goal):g.excess);
-   const chosenExcess=Math.min(Math.max(0,after-row.goal),pool?Math.max(0,pool.after-pool.goal):Infinity);
+   const excess=pool?Math.max(0,pool.all-pool.goal):g.excess;
+   const chosenExcess=pool?Math.max(0,pool.after-pool.goal):Math.max(0,after-row.goal);
    const weapons=t.perWeapon.map(y=>esc(y.name)+' '+y.quantity+'개').join(' · ');
    const signed=n=>n>=0?'+'+n:n;
    return '<article class="quick-comparison">'+chips(row.a,row.b,row.c)+
     '<div class="quick-counts"><strong>보유 '+have+' / 목표 '+row.goal+'개</strong><span>선택 반영 시 '+after+'개</span>'+
-     (g.review?'<span class="quick-excess">전부 등록 시 '+(pool?'이 조합 최대 ':'')+excess+'개 초과'+(chosenExcess!==excess?' · 선택 반영 시 '+(pool?'최대 ':'')+chosenExcess+'개 초과':'')+'</span>':'')+'</div>'+
+     (g.review?'<span class="quick-excess">전부 등록 시 '+(pool?'공통 묶음 ':'')+excess+'개 초과'+(chosenExcess!==excess?' · 선택 반영 시 '+(pool?'공통 묶음 ':'')+chosenExcess+'개 초과':'')+'</span>':'')+'</div>'+
     '<p class="mini">도감 '+t.base+'개 · 무기 '+t.weapons+'개 · 예외 '+signed(t.adjustment)+'개'+(weapons?' ('+weapons+')':'')+'</p>'+
     (pool?'<p class="mini">2옵션 무관 공통 목표: '+Math.min(pool.have,pool.goal)+' / '+pool.goal+'개 · 선택 반영 시 '+Math.min(pool.after,pool.goal)+'개 충족'+
      (t.poolWeapons.length?' ('+t.poolWeapons.map(y=>esc(y.name)+' '+y.quantity+'개').join(' · ')+')':'')+'</p>':'')+
@@ -400,7 +400,7 @@ function paged(rows,caption,fn){
 }
 const optsPass=(a,b,c,mask)=>match(a,filter.a)&&match(b,filter.b)&&match(c,filter.c)&&hasArea(mask);
 function essenceView(){
- let rows=res.rows.filter(x=>optsPass(x.a,x.b,x.c,x.mask)&&qMatch(x.a,x.b,x.c,x.w,x.note)&&(!filter.status||{done:x.status.startsWith('O'),exact:x.status==='O',extra:x.status==='O(초과)',undone:x.deficit>0,none:x.status==='none',owned:!!x.note,blank:!x.note}[filter.status]));
+ let rows=res.rows.filter(x=>optsPass(x.a,x.b,x.c,x.mask)&&qMatch(x.a,x.b,x.c,x.w,x.note)&&matchesEssenceStatus(x,filter.status));
  if(sort!=='base')rows.sort((a,b)=>sort==='owned'?owned(b.note)-owned(a.note):sort==='status'?Number(a.status==='X')-Number(b.status==='X'):Number(b.status==='X')-Number(a.status==='X'));
  return paged(rows,'기질 목록',r=>table(['옵션 조합','소지 여부','완료 여부','유효 무기','파밍 지역'],r.map(x=>'<tr><td>'+chips(x.a,x.b,x.c)+'</td><td><div class="row-owned"><input class="owned" data-note="'+esc(x.k)+'" aria-label="'+esc(x.k)+' 소지 기록" maxlength="150" value="'+esc(x.note)+'" placeholder="예: O113"><button class="tiny" data-own="'+esc(x.k)+'" aria-label="'+esc(x.k)+' 소지 1개 추가">+O</button></div></td><td class="nowrap">'+goalCell(x)+'</td><td class="weaponText '+((x.w.match(/\[/g)||[]).length>1?'multi':'')+'">'+(esc(x.w)||'—')+'</td><td class="regions">'+regions(x.mask)+'</td></tr>').join(''),true));
 }
@@ -545,7 +545,7 @@ document.addEventListener('change',e=>{
  const t=e.target;if(t.id==='farm-weapons'){farmWeaponsOnly=t.checked;drawView();$('#farm-weapons')?.focus();return}if(t.id==='backup'){importFile(t.files[0]);return}
  if(t.matches('[data-weapon-check]')){const x=weaponRows().find(x=>x.key===t.dataset.weaponCheck);if(x)editWeaponQty(x.key,t.checked?Math.max(1,weaponQty(x)):0);return}
  if(t.matches('[data-weapon-count]')){const value=t.value===''?0:Number(t.value);if(validWeaponOwnership(t.dataset.weaponCount,value))editWeaponQty(t.dataset.weaponCount,value);else{say('소유 개수는 0~9999 사이의 정수로 입력하세요.');drawView()}return}
- if(t.matches('[data-note]')){const row=res.rows.find(r=>r.k===t.dataset.note);const cells=t.closest('tr').cells;cells[2].innerHTML=goalCell(row);return}
+ if(t.matches('[data-note]')){drawView();return}
  if(t.closest('#control')&&t.tagName==='SELECT'){if(t.name==='sort')sort=t.value;else if(t.name==='weaponSort'){weaponSort=t.value;weaponHeader=null;drawControls();$('#control select[name=weaponSort]')?.focus();}else filter[t.name]=t.value;if(t.name==='zone'){if(filter.area!==''&&filter.zone&&zoneAt(Number(filter.area))!==filter.zone)filter.area='';drawControls();$('#control select[name=zone]')?.focus()}page=0;drawView()}
 });
 document.addEventListener('click',e=>{

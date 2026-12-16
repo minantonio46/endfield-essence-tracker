@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {calc,weaponEssenceCoverage,sortWeaponRows} from '../docs/logic.mjs';
+import {calc,weaponEssenceCoverage,sortWeaponRows,matchesEssenceStatus} from '../docs/logic.mjs';
 import {defaultGoals,makeGoal,readGoals} from '../docs/goals.mjs';
 import {rankFarms} from '../docs/farm.mjs';
 
@@ -51,3 +51,22 @@ assert.deepEqual(sortWeaponRows([...sorting],{key:'name',direction:-1}).map(x=>x
 assert.deepEqual(sortWeaponRows([...sorting],{key:'essence',direction:-1}).map(x=>x.name),['Bravo','Alpha','Zulu']);
 assert.deepEqual(sortWeaponRows([...sorting],{key:'regions',direction:-1}).map(x=>x.name),['Bravo','Zulu','Alpha']);
 assert.deepEqual(sortWeaponRows([...sorting],{key:'owned',direction:-1}).map(x=>x.name),['Bravo','Alpha','Zulu']);
+const sharedRows=[['힘','냉기','강공','OOO',1],['힘','물리','강공','OOO',1],['힘','전기','강공','O',1]];
+const sharedGoal=()=>({goal:1,poolGoal:7,pairKey:'힘,강공'});
+const group=(notes={},goal=sharedGoal)=>calc({rows:sharedRows,notes,weapons:[],goal});
+const before=group();
+assert.equal(before.rows[0].pool.surplus,4);
+assert.deepEqual(before.rows.map(x=>[x.status,x.excess,x.sharedExcess]),[['O(공통)',0,0],['O(공통)',0,0],['O',0,0]]);
+assert.equal(matchesEssenceStatus(before.rows[0],'extra'),false);
+assert.equal(matchesEssenceStatus(before.rows[0],'done'),true);
+assert.equal(matchesEssenceStatus(before.rows[2],'exact'),true);
+const full=group({'힘,냉기,강공':'OOOOOO'});
+assert.equal(full.rows[0].pool.surplus,7);
+assert.equal(full.rows[0].sharedExcess,0);
+const over=group({'힘,냉기,강공':'OOOOOOOO'});
+assert.equal(over.rows[0].pool.surplus,9);
+assert.deepEqual(over.rows.map(x=>[x.status,x.sharedExcess]),[['O(공통후보)',2],['O(공통후보)',2],['O',0]]);
+assert.equal(matchesEssenceStatus(over.rows[1],'extra'),true);
+assert.equal(matchesEssenceStatus(over.rows[2],'extra'),false);
+assert.equal(group({},()=>({goal:1})).rows[0].excess,2);
+assert.equal(group({},()=>({goal:0,poolGoal:7,pairKey:'힘,강공'})).rows[0].status,'O(공통)');
